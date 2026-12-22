@@ -1,15 +1,17 @@
 import { cloneGroove, grooveById } from './grooves'
 import { fitProgression, resizeChordSlots, uid } from './theory'
-import type {
-  BarCount,
-  BassPatternId,
-  ChordPatternId,
-  ChordSlot,
-  ChordSoundId,
-  LibraryState,
-  MixerState,
-  Section,
-  Song,
+import {
+  DEFAULT_DRUM_KIT,
+  type BarCount,
+  type BassPatternId,
+  type ChordPatternId,
+  type ChordSlot,
+  type ChordSoundId,
+  type DrumKitId,
+  type LibraryState,
+  type MixerState,
+  type Section,
+  type Song,
 } from './types'
 
 function groove(id: string) {
@@ -34,6 +36,7 @@ export function createSection(
   chordPattern: ChordPatternId,
   chordSound: ChordSoundId,
   bassPattern: BassPatternId,
+  drumKit: DrumKitId = DEFAULT_DRUM_KIT,
 ): Section {
   return {
     id: uid(),
@@ -41,6 +44,7 @@ export function createSection(
     bars,
     chords: fitProgression(chords, bars),
     drums: groove(grooveId),
+    drumKit,
     chordPattern,
     chordSound,
     bassPattern,

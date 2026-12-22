@@ -8,6 +8,7 @@ export type ChordPatternId = 'sustained' | 'arpeggio' | 'gated'
 export type ChordSoundId = 'pluck' | 'pad'
 export type BassPatternId = 'long' | 'pulse' | 'movement'
 export type DrumLaneId = 'kick' | 'snare' | 'hat' | 'perc'
+export type DrumKitId = 'poprock' | '909'
 export type BarCount = 2 | 4 | 8
 export type ThemeName = 'dark' | 'light'
 export type MobileTab = 'chords' | 'drums' | 'bass' | 'arrange'
@@ -49,6 +50,7 @@ export interface Section {
   bars: BarCount
   chords: ChordSlot[]
   drums: DrumPattern
+  drumKit: DrumKitId
   chordPattern: ChordPatternId
   chordSound: ChordSoundId
   bassPattern: BassPatternId
@@ -99,6 +101,13 @@ export const DRUM_LANES: { id: DrumLaneId; label: string }[] = [
   { id: 'hat', label: 'Hi-Hat' },
   { id: 'perc', label: 'Perc' },
 ]
+
+export const DRUM_KITS: { id: DrumKitId; label: string }[] = [
+  { id: 'poprock', label: 'Pop / Rock' },
+  { id: '909', label: '909' },
+]
+
+export const DEFAULT_DRUM_KIT: DrumKitId = 'poprock'
 
 export const STEPS = 16
 export const BPM_MIN = 60

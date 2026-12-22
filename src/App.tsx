@@ -25,6 +25,7 @@ import {
   BPM_MAX,
   BPM_MIN,
   type BarCount,
+  type DrumKitId,
   type DrumLaneId,
   type LibraryState,
   type MobileTab,
@@ -308,6 +309,15 @@ export default function App() {
             { id: uid(), name: name.trim(), pattern: cloneGroove(section.drums), custom: true },
           ],
         }))
+      }}
+      onKit={(drumKit: DrumKitId) => {
+        updateSection(section.id, (current) => ({ ...current, drumKit }))
+        void bindEngine().then((engine) =>
+          engine.auditionDrum(songRef.current, { ...section, drumKit }, 'kick'),
+        )
+      }}
+      onAuditionLane={(lane: DrumLaneId) => {
+        void bindEngine().then((engine) => engine.auditionDrum(songRef.current, section, lane))
       }}
       onVolume={(volume) =>
         updateSong((current) => ({

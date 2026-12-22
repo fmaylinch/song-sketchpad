@@ -4,9 +4,11 @@ import { clamp, resizeChordSlots } from './theory'
 import {
   BPM_MAX,
   BPM_MIN,
+  DEFAULT_DRUM_KIT,
   ROOTS,
   type BarCount,
   type ChordSlot,
+  type DrumKitId,
   type DrumPattern,
   type LibraryState,
   type RootNote,
@@ -22,6 +24,10 @@ function isBarCount(value: unknown): value is BarCount {
 
 function asRoot(value: unknown): RootNote {
   return ROOTS.includes(value as RootNote) ? (value as RootNote) : 'A'
+}
+
+function asDrumKit(value: unknown): DrumKitId {
+  return value === '909' ? '909' : DEFAULT_DRUM_KIT
 }
 
 function sanitizePattern(pattern: DrumPattern | undefined): DrumPattern {
@@ -54,6 +60,7 @@ function sanitizeSection(section: Section, index: number): Section {
     bars,
     chords: sanitizeSlots(section.chords, bars),
     drums: sanitizePattern(section.drums),
+    drumKit: asDrumKit(section.drumKit),
     chordPattern: section.chordPattern ?? 'sustained',
     chordSound: section.chordSound ?? 'pluck',
     bassPattern: section.bassPattern ?? 'pulse',
