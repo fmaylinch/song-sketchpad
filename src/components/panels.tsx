@@ -10,11 +10,13 @@ import {
 import {
   BPM_MAX,
   BPM_MIN,
+  DRUM_KITS,
   DRUM_LANES,
   ROOTS,
   type BassPatternId,
   type ChordPatternId,
   type ChordSoundId,
+  type DrumKitId,
   type DrumLaneId,
   type DrumPattern,
   type GroovePreset,
@@ -408,6 +410,8 @@ export function DrumTrackPanel({
   onClear,
   onRandom,
   onSave,
+  onKit,
+  onAuditionLane,
   onVolume,
   onMute,
 }: {
@@ -420,6 +424,8 @@ export function DrumTrackPanel({
   onClear: () => void
   onRandom: () => void
   onSave: () => void
+  onKit: (kit: DrumKitId) => void
+  onAuditionLane: (lane: DrumLaneId) => void
   onVolume: (volume: number) => void
   onMute: () => void
 }) {
@@ -463,6 +469,20 @@ export function DrumTrackPanel({
           Save Groove
         </button>
       </div>
+      <div className="kit-row" style={{ marginTop: 10 }}>
+        <span className="kit-label">Drum Kit</span>
+        <div className="pattern-row">
+          {DRUM_KITS.map((kit) => (
+            <button
+              key={kit.id}
+              className={`chip ${section.drumKit === kit.id ? 'active' : ''}`}
+              onClick={() => onKit(kit.id)}
+            >
+              {kit.label}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="track-grid" style={{ marginTop: 12 }}>
         {DRUM_LANES.map((lane) => (
           <DrumLane
@@ -471,9 +491,11 @@ export function DrumTrackPanel({
             steps={section.drums[lane.id]}
             liveStep={live ? playhead.step : -1}
             onToggle={(step) => onToggle(lane.id, step)}
+            onAudition={() => onAuditionLane(lane.id)}
           />
         ))}
       </div>
+      <p className="hint">Tap a lane name to preview the selected kit.</p>
     </section>
   )
 }
@@ -483,15 +505,19 @@ function DrumLane({
   steps,
   liveStep,
   onToggle,
+  onAudition,
 }: {
   label: string
   steps: boolean[]
   liveStep: number
   onToggle: (step: number) => void
+  onAudition: () => void
 }) {
   return (
     <div className="drum-lane">
-      <div className="lane-label">{label}</div>
+      <button className="lane-label" onClick={onAudition} aria-label={`Preview ${label}`}>
+        {label}
+      </button>
       <div className="lane-steps">
         {steps.map((on, step) => (
           <button

@@ -432,12 +432,37 @@ button:disabled {
   gap: 4px;
 }
 
+.kit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.kit-label {
+  font-size: 10px;
+  color: var(--muted);
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
 .lane-label {
   font-size: 10px;
   color: var(--muted);
   font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  min-height: 28px;
+}
+
+.lane-label:hover,
+.lane-label:focus-visible {
+  color: var(--amber);
 }
 
 .step {

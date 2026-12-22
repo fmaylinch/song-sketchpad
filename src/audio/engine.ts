@@ -1,13 +1,38 @@
 import * as Tone from 'tone'
 import { bassRootMidi, midiToNoteName, resolveChord, voiceChord } from '../theory'
-import type {
-  ChordPatternId,
-  ChordSoundId,
-  PlayheadState,
-  ResolvedChord,
-  Section,
-  Song,
+import {
+  DEFAULT_DRUM_KIT,
+  type ChordPatternId,
+  type ChordSoundId,
+  type DrumKitId,
+  type DrumLaneId,
+  type PlayheadState,
+  type ResolvedChord,
+  type Section,
+  type Song,
 } from '../types'
+
+const KIT_URLS: Record<DrumKitId, Record<DrumLaneId, string>> = {
+  poprock: {
+    kick: '/samples/poprock/kick.wav',
+    snare: '/samples/poprock/snare.wav',
+    hat: '/samples/poprock/hat.wav',
+    perc: '/samples/poprock/perc.wav',
+  },
+  '909': {
+    kick: '/samples/909/kick.wav',
+    snare: '/samples/909/snare.wav',
+    hat: '/samples/909/hat.wav',
+    perc: '/samples/909/perc.wav',
+  },
+}
+
+const KIT_GAIN: Record<DrumKitId, Record<DrumLaneId, number>> = {
+  poprock: { kick: 0.96, snare: 0.9, hat: 0.52, perc: 0.58 },
+  '909': { kick: 0.98, snare: 0.88, hat: 0.5, perc: 0.78 },
+}
+
+type KitPlayers = Record<DrumKitId, Record<DrumLaneId, Tone.Player>>
 
 export interface EngineBindings {
   getSong: () => Song
@@ -54,6 +79,10 @@ export class SketchEngine {
   private hatFilter: Tone.Filter | null = null
   private openHatFilter: Tone.Filter | null = null
   private snareFilter: Tone.Filter | null = null
+  private drumOut: Tone.Compressor | null = null
+  private kitPlayers: KitPlayers | null = null
+  private kitsLoading: Promise<void> | null = null
+  private lastPlayerStart = new WeakMap<Tone.Player, number>()
 
   bind(bindings: EngineBindings): void {
     this.bindings = bindings
@@ -139,6 +168,8 @@ export class SketchEngine {
     this.drumBus.connect(this.master)
     const drumComp = new Tone.Compressor({ threshold: -18, ratio: 3.2, attack: 0.003, release: 0.12 })
     drumComp.connect(this.drumBus)
+    this.drumOut = drumComp
+    this.loadKits()
 
     this.kick = new Tone.MembraneSynth({
       pitchDecay: 0.045,
@@ -201,6 +232,21 @@ export class SketchEngine {
     const notes = voiceChord(slotDegreeChord, section.chordSound === 'pad').map(midiToNoteName)
     const synth = section.chordSound === 'pad' ? this.pad : this.pluck
     synth?.triggerAttackRelease(notes, section.chordSound === 'pad' ? 1.1 : 0.7, undefined, 0.7)
+  }
+
+  async auditionDrum(song: Song, section: Section, lane: DrumLaneId): Promise<void> {
+    await this.unlock()
+    this.applyMixer(song.mixer)
+    if (this.kitsLoading) {
+      await Promise.race([
+        this.kitsLoading,
+        new Promise<void>((resolve) => {
+          window.setTimeout(resolve, 700)
+        }),
+      ])
+    }
+    const time = Tone.now() + 0.02
+    this.playDrumLane(section.drumKit ?? DEFAULT_DRUM_KIT, lane, time, 0, true)
   }
 
   async play(): Promise<void> {
@@ -304,18 +350,98 @@ export class SketchEngine {
     return { sectionId: song.sections[0].id, barIndex: 0, step: 0 }
   }
 
+  private loadKits(): void {
+    if (this.kitsLoading || this.kitPlayers || !this.drumOut) return
+    const destination = this.drumOut
+    this.kitsLoading = (async () => {
+      try {
+        const players = {
+          poprock: this.createKitPlayers('poprock', destination),
+          '909': this.createKitPlayers('909', destination),
+        }
+        this.kitPlayers = players
+        await Tone.loaded()
+      } catch {
+        this.kitPlayers = null
+      }
+    })()
+  }
+
+  private createKitPlayers(
+    kit: DrumKitId,
+    destination: Tone.Compressor,
+  ): Record<DrumLaneId, Tone.Player> {
+    const urls = KIT_URLS[kit]
+    const make = (lane: DrumLaneId) =>
+      new Tone.Player({
+        url: urls[lane],
+        fadeOut: 0.012,
+        onerror: () => undefined,
+      }).connect(destination)
+    return {
+      kick: make('kick'),
+      snare: make('snare'),
+      hat: make('hat'),
+      perc: make('perc'),
+    }
+  }
+
   private triggerDrums(section: Section, step: number, time: number, song: Song): void {
     if (song.mixer.drums.mute) return
     const drums = section.drums
-    if (drums.kick[step]) this.kick?.triggerAttackRelease('C1', '8n', time, 0.95)
-    if (drums.snare[step]) {
-      this.snareTone?.triggerAttackRelease('G3', '16n', time, 0.55)
-      this.snareNoise?.triggerAttackRelease('16n', time, 0.7)
+    const kit = section.drumKit ?? DEFAULT_DRUM_KIT
+    if (drums.kick[step]) this.playDrumLane(kit, 'kick', time, step)
+    if (drums.snare[step]) this.playDrumLane(kit, 'snare', time, step)
+    if (drums.hat[step]) this.playDrumLane(kit, 'hat', time, step)
+    if (drums.perc[step]) this.playDrumLane(kit, 'perc', time, step)
+  }
+
+  private playDrumLane(
+    kit: DrumKitId,
+    lane: DrumLaneId,
+    time: number,
+    step: number,
+    audition = false,
+  ): void {
+    const player = this.kitPlayers?.[kit]?.[lane]
+    if (player?.loaded) {
+      const accent = lane === 'hat' && !audition && step % 4 !== 0 ? 0.72 : 1
+      const gain = KIT_GAIN[kit][lane] * accent
+      this.startPlayer(player, time, gain)
+      return
     }
-    if (drums.hat[step]) this.hat?.triggerAttackRelease('32n', time, step % 4 === 0 ? 0.42 : 0.28)
-    if (drums.perc[step]) {
-      this.openHat?.triggerAttackRelease('8n', time, 0.32)
-      this.perc?.triggerAttackRelease('A4', '32n', time, 0.4)
+    this.playFallbackLane(lane, time, step, audition)
+  }
+
+  private startPlayer(player: Tone.Player, time: number, gain: number): void {
+    const previous = this.lastPlayerStart.get(player) ?? -Infinity
+    const startAt = time <= previous ? previous + 0.001 : time
+    try {
+      player.volume.setValueAtTime(Tone.gainToDb(Math.max(gain, 0.0001)), startAt)
+      player.start(startAt)
+      this.lastPlayerStart.set(player, startAt)
+    } catch {
+      // Keep the transport alive if a retrigger lands on an already-scheduled start.
+    }
+  }
+
+  private playFallbackLane(lane: DrumLaneId, time: number, step: number, audition: boolean): void {
+    try {
+      if (lane === 'kick') this.kick?.triggerAttackRelease('C1', '8n', time, 0.95)
+      if (lane === 'snare') {
+        this.snareTone?.triggerAttackRelease('G3', '16n', time, 0.55)
+        this.snareNoise?.triggerAttackRelease('16n', time, 0.7)
+      }
+      if (lane === 'hat') {
+        const velocity = audition || step % 4 === 0 ? 0.42 : 0.28
+        this.hat?.triggerAttackRelease('32n', time, velocity)
+      }
+      if (lane === 'perc') {
+        this.openHat?.triggerAttackRelease('8n', time, 0.32)
+        this.perc?.triggerAttackRelease('A4', '32n', time, 0.4)
+      }
+    } catch {
+      // Fallback voices can reject a retrigger that lands on the same audio time.
     }
   }
 
