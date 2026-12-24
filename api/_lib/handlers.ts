@@ -1,12 +1,12 @@
-import { authenticate, isAuthConfigured } from './auth'
-import { isDatabaseConfigured, pingDatabase } from './db'
-import { errorResponse, handleOptions, HttpError, json, readJsonBody } from './http'
+import { authenticate, isAuthConfigured } from './auth.js'
+import { isDatabaseConfigured, pingDatabase } from './db.js'
+import { errorResponse, handleOptions, HttpError, json, readJsonBody } from './http.js'
 import {
   getProjectsRepo,
   ownerForCreate,
   parseCreateBody,
   parseUpdateBody,
-} from './projects'
+} from './projects.js'
 
 export { handleOptions }
 

@@ -1,4 +1,4 @@
-import { handleHealth, handleOptions } from './_lib/handlers'
+import { handleHealth, handleOptions } from './_lib/handlers.js'
 
 export function OPTIONS(): Response {
   return handleOptions()

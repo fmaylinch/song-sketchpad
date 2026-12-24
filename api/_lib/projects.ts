@@ -1,6 +1,6 @@
-import type { AuthSuccess } from './auth'
-import { ensureProjectsTable, getSql } from './db'
-import { HttpError, isRecord } from './http'
+import type { AuthSuccess } from './auth.js'
+import { ensureProjectsTable, getSql } from './db.js'
+import { HttpError, isRecord } from './http.js'
 
 export interface ProjectRecord {
   id: string

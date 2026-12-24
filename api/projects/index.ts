@@ -1,4 +1,4 @@
-import { handleOptions, handleProjectsCollection } from '../_lib/handlers'
+import { handleOptions, handleProjectsCollection } from '../_lib/handlers.js'
 
 export function OPTIONS(): Response {
   return handleOptions()
