@@ -67,7 +67,7 @@ function sanitizeSection(section: Section, index: number): Section {
   }
 }
 
-function sanitizeSong(song: Song): Song {
+export function sanitizeSong(song: Song): Song {
   const fallback = createDefaultSong()
   const sections = (song.sections?.length ? song.sections : fallback.sections).map(sanitizeSection)
   const active = sections.some((section) => section.id === song.activeSectionId)

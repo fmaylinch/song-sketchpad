@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadEngine, peekEngine } from './audio/loadEngine'
+import { authClient } from './auth'
+import {
+  createCloudProject,
+  deleteCloudProject,
+  listCloudProjects,
+  songFromProject,
+  updateCloudProject,
+  type SyncStatus,
+} from './cloud'
+import { AuthModal } from './components/AccountControl'
 import {
   ArrangePanel,
   BassTrackPanel,
@@ -19,7 +29,7 @@ import {
   resizeSectionBars,
 } from './defaults'
 import { cloneGroove, emptyGroove, randomGroove } from './grooves'
-import { loadLibrary, saveLibrary } from './storage'
+import { loadLibrary, sanitizeSong, saveLibrary } from './storage'
 import { clamp, fitProgression, resolveChord, uid } from './theory'
 import {
   BPM_MAX,
@@ -45,9 +55,26 @@ function activeSection(song: Song): Section {
 }
 
 export default function App() {
+  if (!authClient) {
+    return <SketchpadApp session={{ data: null, isPending: false }} />
+  }
+  return <AuthenticatedSketchpad />
+}
+
+function AuthenticatedSketchpad() {
+  const session = authClient!.useSession()
+  return <SketchpadApp session={session} />
+}
+
+function SketchpadApp({
+  session,
+}: {
+  session: { data: { user?: { email?: string | null } | null } | null; isPending?: boolean }
+}) {
   const [library, setLibrary] = useState<LibraryState>(() => loadLibrary())
   const [playing, setPlaying] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
   const [tab, setTab] = useState<MobileTab>('chords')
   const [playhead, setPlayhead] = useState<PlayheadState>({
     playing: false,
@@ -55,22 +82,127 @@ export default function App() {
     barIndex: 0,
     step: 0,
   })
+  const userEmail = session.data?.user?.email ?? null
+  const signedIn = Boolean(session.data?.user)
+  const sessionPending = Boolean(session.isPending)
+  const [cloudReady, setCloudReady] = useState(false)
+  const [cloudIds, setCloudIds] = useState<string[]>([])
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle')
+  const [syncError, setSyncError] = useState<string | null>(null)
 
   const song = currentSong(library)
   const section = activeSection(song)
   const songRef = useRef(song)
   const togglePlayRef = useRef<() => Promise<void>>(async () => {})
   const togglingRef = useRef(false)
+  const signedInRef = useRef(signedIn)
+  const cloudIdsRef = useRef(cloudIds)
+  const skipCloudSaveRef = useRef(false)
+  const wasSignedInRef = useRef(false)
+  const localSongsRef = useRef(loadLibrary().songs)
 
   useEffect(() => {
     songRef.current = song
   }, [song])
 
   useEffect(() => {
+    signedInRef.current = signedIn
+  }, [signedIn])
+
+  useEffect(() => {
+    cloudIdsRef.current = cloudIds
+  }, [cloudIds])
+
+  useEffect(() => {
     document.documentElement.dataset.theme = library.theme
-    const timer = window.setTimeout(() => saveLibrary(library), 120)
+    const timer = window.setTimeout(() => {
+      if (!signedInRef.current) {
+        saveLibrary(library)
+        localSongsRef.current = library.songs
+        return
+      }
+      const local = loadLibrary()
+      saveLibrary({
+        ...local,
+        theme: library.theme,
+        customGrooves: library.customGrooves,
+        currentSongId: library.currentSongId,
+      })
+    }, 120)
     return () => window.clearTimeout(timer)
   }, [library])
+
+  useEffect(() => {
+    if (sessionPending) return
+    if (!signedIn) {
+      if (wasSignedInRef.current) {
+        setCloudReady(false)
+        setCloudIds([])
+        setSyncStatus('idle')
+        setSyncError(null)
+        setLibrary(loadLibrary())
+      }
+      wasSignedInRef.current = false
+      return
+    }
+
+    wasSignedInRef.current = true
+    localSongsRef.current = loadLibrary().songs
+    let cancelled = false
+    skipCloudSaveRef.current = true
+    void listCloudProjects()
+      .then((projects) => {
+        if (cancelled) return
+        const local = loadLibrary()
+        const cloudSongs = projects.map((project) => songFromProject(project, sanitizeSong))
+        const cloudIdSet = new Set(cloudSongs.map((item) => item.id))
+        const unsynced = local.songs.filter((item) => !cloudIdSet.has(item.id))
+        const songs = cloudSongs.length ? [...cloudSongs, ...unsynced] : local.songs
+        const currentSongId = songs.some((item) => item.id === local.currentSongId)
+          ? local.currentSongId
+          : songs[0].id
+        setLibrary((prev) => ({ ...prev, songs, currentSongId }))
+        setCloudIds(cloudSongs.map((item) => item.id))
+        setCloudReady(true)
+        setSyncStatus(cloudSongs.length ? 'saved' : 'idle')
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return
+        setCloudReady(true)
+        setSyncStatus('error')
+        setSyncError(error instanceof Error ? error.message : 'Could not load cloud projects')
+      })
+      .finally(() => {
+        window.setTimeout(() => {
+          skipCloudSaveRef.current = false
+        }, 0)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [signedIn, sessionPending])
+
+  useEffect(() => {
+    if (!signedIn || !cloudReady || skipCloudSaveRef.current) return
+    const current = song
+    const timer = window.setTimeout(() => {
+      setSyncStatus('saving')
+      const known = cloudIdsRef.current.includes(current.id)
+      const request = known ? updateCloudProject(current) : createCloudProject(current)
+      void request
+        .then(() => {
+          setCloudIds((prev) => (prev.includes(current.id) ? prev : [...prev, current.id]))
+          setSyncStatus('saved')
+          setSyncError(null)
+        })
+        .catch((error: unknown) => {
+          setSyncStatus('error')
+          setSyncError(error instanceof Error ? error.message : 'Could not save project')
+        })
+    }, 800)
+    return () => window.clearTimeout(timer)
+  }, [song, signedIn, cloudReady])
 
   const bindEngine = async () => {
     const engine = await loadEngine()
@@ -343,6 +475,20 @@ export default function App() {
         song={song}
         playing={playing}
         theme={library.theme}
+        accountEmail={userEmail}
+        syncLabel={
+          signedIn
+            ? syncStatus === 'saving'
+              ? 'Saving…'
+              : syncStatus === 'saved'
+                ? 'Cloud saved'
+                : syncStatus === 'error'
+                  ? 'Sync failed · Retry'
+                  : cloudReady
+                    ? null
+                    : 'Loading cloud…'
+            : null
+        }
         onTitle={(title) => updateSong((current) => ({ ...current, title }))}
         onPlayToggle={() => void togglePlay()}
         onBpm={(bpm) => updateSong((current) => ({ ...current, bpm: clamp(bpm || BPM_MIN, BPM_MIN, BPM_MAX) }))}
@@ -358,12 +504,40 @@ export default function App() {
           setLibrary((prev) => ({ ...prev, theme: prev.theme === 'dark' ? 'light' : 'dark' }))
         }
         onMenu={() => setMenuOpen((open) => !open)}
+        onAccount={() => setAccountOpen(true)}
+        onSyncRetry={() => {
+          if (syncStatus !== 'error') return
+          setSyncStatus('saving')
+          const current = songRef.current
+          const known = cloudIdsRef.current.includes(current.id)
+          const request = known ? updateCloudProject(current) : createCloudProject(current)
+          void request
+            .then(() => {
+              setCloudIds((prev) => (prev.includes(current.id) ? prev : [...prev, current.id]))
+              setSyncStatus('saved')
+              setSyncError(null)
+            })
+            .catch((error: unknown) => {
+              setSyncStatus('error')
+              setSyncError(error instanceof Error ? error.message : 'Could not save project')
+            })
+        }}
       />
+
+      {accountOpen && (
+        <AuthModal open={accountOpen} email={userEmail} onClose={() => setAccountOpen(false)} />
+      )}
 
       {menuOpen && (
         <SketchMenu
           songs={library.songs}
           currentId={library.currentSongId}
+          cloudEnabled={signedIn}
+          unsyncedCount={
+            signedIn
+              ? library.songs.filter((item) => !cloudIds.includes(item.id)).length
+              : 0
+          }
           onClose={() => setMenuOpen(false)}
           onLoad={(id) => {
             peekEngine()?.stop()
@@ -380,6 +554,17 @@ export default function App() {
               currentSongId: next.id,
               songs: [...prev.songs, next],
             }))
+            if (signedInRef.current) {
+              void createCloudProject(next)
+                .then(() => {
+                  setCloudIds((prev) => [...prev, next.id])
+                  setSyncStatus('saved')
+                })
+                .catch((error: unknown) => {
+                  setSyncStatus('error')
+                  setSyncError(error instanceof Error ? error.message : 'Could not create project')
+                })
+            }
             setMenuOpen(false)
           }}
           onDuplicate={() => {
@@ -389,22 +574,75 @@ export default function App() {
               currentSongId: copy.id,
               songs: [...prev.songs, copy],
             }))
+            if (signedInRef.current) {
+              void createCloudProject(copy)
+                .then(() => {
+                  setCloudIds((prev) => [...prev, copy.id])
+                  setSyncStatus('saved')
+                })
+                .catch((error: unknown) => {
+                  setSyncStatus('error')
+                  setSyncError(error instanceof Error ? error.message : 'Could not duplicate project')
+                })
+            }
             setMenuOpen(false)
+          }}
+          onRename={() => {
+            const next = window.prompt('Rename sketch', song.title)
+            if (!next?.trim()) return
+            updateSong((current) => ({ ...current, title: next.trim() }))
           }}
           onDelete={() => {
             peekEngine()?.stop()
             setPlaying(false)
+            const deletedId = library.currentSongId
             setLibrary((prev) => {
               const songs = prev.songs.filter((item) => item.id !== prev.currentSongId)
               if (!songs.length) {
                 const fresh = createDefaultSong()
+                if (signedInRef.current) {
+                  void createCloudProject(fresh)
+                    .then(() => setCloudIds((prev) => [...prev.filter((id) => id !== deletedId), fresh.id]))
+                    .catch((error: unknown) => {
+                      setSyncStatus('error')
+                      setSyncError(error instanceof Error ? error.message : 'Could not create project')
+                    })
+                }
                 return { ...prev, songs: [fresh], currentSongId: fresh.id }
               }
               return { ...prev, songs, currentSongId: songs[0].id }
             })
+            if (signedInRef.current) {
+              void deleteCloudProject(deletedId)
+                .then(() => setCloudIds((prev) => prev.filter((id) => id !== deletedId)))
+                .catch((error: unknown) => {
+                  setSyncStatus('error')
+                  setSyncError(error instanceof Error ? error.message : 'Could not delete project')
+                })
+            }
             setMenuOpen(false)
           }}
+          onSyncLocal={() => {
+            const pending = library.songs.filter((item) => !cloudIds.includes(item.id))
+            setSyncStatus('saving')
+            void Promise.all(pending.map((item) => createCloudProject(item)))
+              .then(() => {
+                setCloudIds((prev) => [...new Set([...prev, ...pending.map((item) => item.id)])])
+                setSyncStatus('saved')
+                setSyncError(null)
+              })
+              .catch((error: unknown) => {
+                setSyncStatus('error')
+                setSyncError(error instanceof Error ? error.message : 'Could not sync local sketches')
+              })
+          }}
         />
+      )}
+
+      {syncError && signedIn && syncStatus === 'error' && (
+        <div className="sync-error" role="status">
+          {syncError}
+        </div>
       )}
 
       <SectionStrip song={song} playhead={playhead} onSelect={selectSection} onAdd={addSection} />

@@ -31,6 +31,8 @@ interface TransportProps {
   song: Song
   playing: boolean
   theme: 'dark' | 'light'
+  syncLabel?: string | null
+  accountEmail?: string | null
   onTitle: (title: string) => void
   onPlayToggle: () => void
   onBpm: (bpm: number) => void
@@ -39,12 +41,16 @@ interface TransportProps {
   onMode: () => void
   onTheme: () => void
   onMenu: () => void
+  onAccount: () => void
+  onSyncRetry?: () => void
 }
 
 export function TransportBar({
   song,
   playing,
   theme,
+  syncLabel,
+  accountEmail,
   onTitle,
   onPlayToggle,
   onBpm,
@@ -53,6 +59,8 @@ export function TransportBar({
   onMode,
   onTheme,
   onMenu,
+  onAccount,
+  onSyncRetry,
 }: TransportProps) {
   return (
     <header className="transport">
@@ -72,7 +80,24 @@ export function TransportBar({
             onChange={(event) => onTitle(event.target.value)}
             aria-label="Song title"
           />
+          {syncLabel && (
+            <button
+              className={`sync-badge ${syncLabel === 'Cloud saved' ? 'ok' : ''} ${syncLabel.startsWith('Sync') || syncLabel.includes('Retry') ? 'error' : ''}`}
+              onClick={onSyncRetry}
+              type="button"
+            >
+              {syncLabel}
+            </button>
+          )}
         </div>
+        <button
+          className={`account-btn ${accountEmail ? 'signed-in' : ''}`}
+          onClick={onAccount}
+          aria-label={accountEmail ? `Account ${accountEmail}` : 'Sign in'}
+          title={accountEmail ?? 'Sign in'}
+        >
+          {accountEmail ? accountEmail.slice(0, 1).toUpperCase() : 'Sign in'}
+        </button>
         <button className="icon-btn" onClick={onTheme} aria-label="Toggle theme">
           {theme === 'dark' ? '☾' : '☀'}
         </button>
@@ -617,24 +642,32 @@ export function ArrangePanel({
 export function SketchMenu({
   songs,
   currentId,
+  cloudEnabled,
+  unsyncedCount,
   onLoad,
   onNew,
   onDuplicate,
+  onRename,
   onDelete,
+  onSyncLocal,
   onClose,
 }: {
   songs: Song[]
   currentId: string
+  cloudEnabled?: boolean
+  unsyncedCount?: number
   onLoad: (id: string) => void
   onNew: () => void
   onDuplicate: () => void
+  onRename: () => void
   onDelete: () => void
+  onSyncLocal?: () => void
   onClose: () => void
 }) {
   return (
     <div className="menu" role="dialog" aria-label="Saved sketches">
       <div className="panel-head">
-        <h3>Sketches</h3>
+        <h3>{cloudEnabled ? 'Cloud projects' : 'Sketches'}</h3>
         <button className="chip" onClick={onClose}>
           Close
         </button>
@@ -646,10 +679,18 @@ export function SketchMenu({
         <button className="chip" onClick={onDuplicate}>
           Duplicate
         </button>
+        <button className="chip" onClick={onRename}>
+          Rename
+        </button>
         <button className="chip" onClick={onDelete}>
           Delete
         </button>
       </div>
+      {cloudEnabled && unsyncedCount ? (
+        <button className="chip sync-local" onClick={onSyncLocal}>
+          Sync local sketches to cloud ({unsyncedCount})
+        </button>
+      ) : null}
       <div className="menu-list">
         {songs.map((song) => (
           <button
