@@ -596,6 +596,103 @@ button:disabled {
   padding: 8px 10px;
 }
 
+.account-btn {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-pad);
+  box-shadow: var(--inset);
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  flex: none;
+}
+
+.account-btn.signed-in {
+  background: var(--teal);
+  color: #06241e;
+  border-color: transparent;
+}
+
+.sync-badge {
+  align-self: flex-start;
+  margin-top: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 0;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.sync-badge.ok {
+  color: var(--teal);
+}
+
+.sync-badge.error {
+  color: var(--rose);
+}
+
+.sync-error {
+  margin: 0 14px 8px;
+  color: var(--rose);
+  font-size: 12px;
+}
+
+.sync-local {
+  width: 100%;
+  justify-content: center;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.46);
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+
+.auth-modal {
+  width: min(380px, 100%);
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 14px;
+  box-shadow: var(--shadow);
+  display: grid;
+  gap: 10px;
+}
+
+.auth-form,
+.auth-signed-in {
+  display: grid;
+  gap: 10px;
+}
+
+.auth-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.auth-form input {
+  border: 1px solid var(--line);
+  background: var(--bg-inset);
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: var(--text);
+}
+
+.auth-error {
+  margin: 0;
+  color: var(--rose);
+  font-size: 12px;
+}
+
 .menu {
   position: absolute;
   right: 14px;
@@ -659,6 +756,13 @@ body {
 
   .title-input {
     font-size: 16px;
+  }
+
+  .account-btn {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 8px;
+    font-size: 10px;
   }
 
   .bar-slot {
